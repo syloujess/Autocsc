@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CCTB 2022 Studio IA — Extracteur &amp; Générateur Neutre</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    #print-area { display: none; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .no-print { display: none !important; }
+      #print-area { display: block !important; font-size: 10.5pt; line-height: 1.5; }
+      .print-poste { page-break-inside: avoid; margin-bottom: 24px; border-bottom: 1px solid #cbd5e1; padding-bottom: 16px; }
+      .print-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 9.5pt; }
+      .print-table th, .print-table td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: left; }
+      .print-table th { background: #f1f5f9; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- EN-TÊTE -->
+  <header class="no-print bg-slate-900 text-white px-4 py-3 shadow-md sticky top-0 z-40">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shrink-0 shadow">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">CCTB 2022 Studio IA</h1>
+          <p class="text-xs text-slate-400">Extracteur &amp; Générateur de Prescriptions Neutres — Marchés Publics Belges</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-export-word" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">Export Word (.doc)</button>
+        <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">Export Métré (.csv)</button>
+        <button id="btn-print-pdf" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold transition shadow">Imprimer / PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVIGATION MOBILE -->
+  <div class="no-print lg:hidden bg-white border-b border-slate-200 px-3 py-2 flex gap-2 sticky top-[60px] z-30">
+    <button type="button" class="mobile-tab flex-1 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white" data-target="col-left">Import &amp; Édition</button>
+    <button type="button" class="mobile-tab flex-1 py-2 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700" data-target="col-right">Description Neutre</button>
+  </div>
+
+  <!-- CONTENU PRINCIPAL (2 COLONNES DESKTOP) -->
+  <main class="no-print flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- COLONNE GAUCHE : IMPORT, ANALYSE IA, ÉDITEUR & CAHIER DES CHARGES -->
+    <section id="col-left" class="lg:col-span-6 flex flex-col gap-4">
+
+      <!-- 1. IMPORTATION FICHE TECHNIQUE -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center">1</span>
+            Importer une fiche technique
+          </h2>
+          <input id="file-input" type="file" accept=".pdf,.txt,.csv,.json" class="hidden">
+          <button id="btn-browse" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition">Choisir un fichier</button>
+        </div>
+
+        <div id="dropzone" class="border-2 border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/50 rounded-xl p-4 text-center cursor-pointer transition mb-3">
+          <p class="text-xs sm:text-sm font-semibold text-slate-700">Glissez-déposez un fichier (.pdf, .txt, .csv, .json)</p>
+          <p class="text-xs text-slate-500 mt-0.5">Extraction locale via PDF.js ou collage direct ci-dessous</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <span class="text-xs font-semibold text-slate-500">Exemples :</span>
+          <button type="button" class="example-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition" data-ex="daikin">Pompe à chaleur Daikin</button>
+          <button type="button" class="example-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition" data-ex="viessmann">Chaudière Viessmann</button>
+          <button type="button" class="example-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition" data-ex="schneider">Tableau électrique Schneider</button>
+        </div>
+
+        <textarea id="raw-text" rows="5" class="w-full rounded-xl border border-slate-300 p-3 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Collez ici le texte brut d'une fiche technique ou importez un fichier..."></textarea>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span id="ai-status" class="text-xs text-slate-500">Prêt pour l'analyse IA Gemini.</span>
+          <button id="btn-analyze-ai" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center gap-2 transition disabled:opacity-60">
+            <svg id="ai-spinner" class="w-4 h-4 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            <span>Analyser &amp; Générer avec l'IA</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. ÉDITEUR MANUEL EN ONGLETS -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center">2</span>
+            Éditeur CCTB 2022
+          </h2>
+          <button id="btn-add-cahier" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition">+ Ajouter au Cahier des Charges</button>
+        </div>
+
+        <div class="flex gap-1 border-b border-slate-200 pb-2 mb-3 overflow-x-auto">
+          <button type="button" class="edit-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white whitespace-nowrap" data-tab="tab-id">Identification</button>
+          <button type="button" class="edit-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap" data-tab="tab-carac">Caractéristiques</button>
+          <button type="button" class="edit-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap" data-tab="tab-clauses">Normes &amp; Clauses</button>
+        </div>
+
+        <!-- TAB IDENTIFICATION -->
+        <div id="tab-id" class="edit-pane grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tome CCTB 2022</label>
+            <input id="f-tome" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" placeholder="Ex: Tome 5 — HVAC">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Code poste</label>
+            <input id="f-code" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono" placeholder="Ex: 51.21.1a">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Titre neutre du poste</label>
+            <input id="f-titre" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" placeholder="Intitulé sans marque commerciale">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Unité</label>
+            <input id="f-unite" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" value="pce">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Nature</label>
+              <select id="f-nature" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white">
+                <option value="QF">QF</option>
+                <option value="QP">QP</option>
+                <option value="PM">PM</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Quantité</label>
+              <input id="f-quantite" type="number" min="0" step="any" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" value="1">
+            </div>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Description générale neutre</label>
+            <textarea id="f-description" rows="3" class="w-full rounded-lg border border-slate-300 p-2 text-xs"></textarea>
+          </div>
+        </div>
+
+        <!-- TAB CARACTÉRISTIQUES -->
+        <div id="tab-carac" class="edit-pane hidden">
+          <div class="overflow-x-auto border border-slate-200 rounded-lg mb-2">
+            <table class="w-full text-xs">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="p-2 text-left">Paramètre</th>
+                  <th class="p-2 text-left">Valeur</th>
+                  <th class="p-2 text-left">Unité</th>
+                  <th class="p-2 text-left">Exigence</th>
+                  <th class="p-2 w-8"></th>
+                </tr>
+              </thead>
+              <tbody id="carac-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+          <button id="btn-add-carac" type="button" class="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">+ Ajouter une ligne</button>
+        </div>
+
+        <!-- TAB NORMES & CLAUSES -->
+        <div id="tab-clauses" class="edit-pane hidden space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Normes applicables (NBN, EN, RGIE, PEB)</label>
+            <input id="f-normes" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Exécution &amp; Mise en œuvre</label>
+            <textarea id="f-execution" rows="2" class="w-full rounded-lg border border-slate-300 p-2 text-xs"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Essais, contrôles &amp; réception</label>
+            <textarea id="f-essais" rows="2" class="w-full rounded-lg border border-slate-300 p-2 text-xs"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Mode de mesurage</label>
+            <input id="f-mesurage" type="text" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. CAHIER DES CHARGES (MULTI-POSTES LOCALSTORAGE) -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-900">Cahier des Charges (<span id="saved-count">0</span> poste(s))</h2>
+          <button id="btn-clear-all" type="button" class="text-xs font-semibold text-red-600 hover:underline">Tout effacer</button>
+        </div>
+        <div id="saved-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      </div>
+    </section>
+
+    <!-- COLONNE DROITE : PANNEAU "DESCRIPTION NEUTRE CCTB 2022" TOUJOURS VISIBLE -->
+    <section id="col-right" class="hidden lg:flex lg:col-span-6 flex-col bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)]">
+      <div class="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Description Neutre CCTB 2022</h2>
+          <p id="removed-brands-info" class="text-xs text-emerald-700 font-medium">Aucune marque commerciale détectée</p>
+        </div>
+        <button id="btn-copy" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">Copier</button>
+      </div>
+
+      <!-- BOUTONS D'AFFINAGE IA RAPIDES -->
+      <div class="px-4 py-2.5 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center gap-2">
+        <span class="text-xs font-bold text-blue-800">Affinage IA :</span>
+        <button type="button" class="refine-btn px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-700 transition" data-mode="concis">Rendre plus concis</button>
+        <button type="button" class="refine-btn px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-700 transition" data-mode="neutralite">Vérifier la neutralité</button>
+        <button type="button" class="refine-btn px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-700 transition" data-mode="peb">Ajouter clauses PEB/NBN</button>
+      </div>
+
+      <!-- APERÇU FORMATÉ -->
+      <div id="preview-box" class="flex-1 overflow-y-auto p-4 sm:p-5 text-sm leading-relaxed text-slate-800"></div>
+
+      <!-- NOTE DISCRÈTE -->
+      <div class="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
+        Note : dans un aperçu intégré (iframe), si votre navigateur bloque les téléchargements (.doc/.csv) ou l'impression, le bouton <strong>Copier</strong> reste toujours disponible pour récupérer immédiatement la prescription.
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ZONE D'IMPRESSION -->
+  <div id="print-area"></div>
+
+  <!-- TOAST -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const EXAMPLES = {
+        daikin: `DAIKIN Altherma 3 H HT ECH2O (Réf. EPRA14DW1 / ETSH16P30E)
+Pompe à chaleur air/eau haute température split Inverter au fluide R32.
+Puissance calorifique nominale (A7/W35) : 14 kW. SCOP (climat tempéré) : 4,55.
+Température de départ eau max : 70°C sans appoint électrique.
+Alimentation : 3x400V+N / 50Hz. Niveau de puissance acoustique : 54 dB(A).
+Classe énergétique : A+++. Indice de protection : IPX4.
+Normes : CE, EN 14511, EN 14825, ErP, PEB Wallonie.`,
+
+        viessmann: `VIESSMANN Vitodens 200-W B2HF 49 kW (Art. Z021455)
+Chaudière murale gaz à condensation à brûleur modulant MatriX-Plus.
+Puissance utile (50/30°C) : 49 kW. Rendement saisonnier : 109 % sur PCI.
+Pression de service max : 3 bar. Alimentation : 230V / 50Hz.
+Émissions NOx < 30 mg/kWh. Niveau sonore : 46 dB(A).
+Normes : CE, NBN EN 15502, NBN D 51-003, ErP, PEB.`,
+
+        schneider: `SCHNEIDER ELECTRIC PrismaSeT G + Acti9 iC60H 4P 63A (Réf. A9F79463)
+Tableau électrique divisionnaire métallique IP40 / IK08 avec disjoncteurs modulaires tétrapolaires 63A, pouvoir de coupure 10 kA, courbe C.
+Tension assignée : 3x400V+N / 50Hz. Réserve disponible : 30 %.
+Normes : CE, RGIE/AREI (Belgique), NBN EN 61439-1/-2, NBN EN 60898-1.`
+      };
+
+      const STORAGE_KEY = 'cctb2022_studio_ia_v1';
+      let savedPostes = [];
+      let currentPoste = {
+        tome: 'Tome 5 — HVAC',
+        code: '51.21.1a',
+        titre: 'Pompe à chaleur air/eau à haut rendement',
+        unite: 'pce',
+        nature: 'QF',
+        quantite: 1,
+        description: 'Fourniture, pose, raccordement et mise en service d\'une pompe à chaleur thermodynamique air/eau à technologie Inverter, destinée au chauffage des locaux.',
+        caracteristiques: [
+          { param: 'Puissance calorifique nominale', valeur: '14', unite: 'kW', exigence: 'Minimale à A7/W35' },
+          { param: 'SCOP (climat tempéré)', valeur: '4,55', unite: '-', exigence: 'Minimal exigé' },
+          { param: 'Niveau de puissance acoustique', valeur: '54', unite: 'dB(A)', exigence: 'Maximal admissible' }
+        ],
+        normes: 'Marquage CE, NBN EN 14511, NBN EN 14825, Directive ErP, PEB Wallonie',
+        execution: 'Pose sur châssis anti-vibratile, raccordements hydrauliques isolés et alimentation électrique protégée.',
+        essais: 'Test d\'étanchéité, mise en service par technicien certifié et remise du dossier As-Built.',
+        mesurage: 'À la pièce (pce) en quantité forfaitaire (QF), tout compris.',
+        marquesSupprimees: []
+      };
+
+      const el = {
+        rawText: document.getElementById('raw-text'),
+        fileInput: document.getElementById('file-input'),
+        dropzone: document.getElementById('dropzone'),
+        aiStatus: document.getElementById('ai-status'),
+        aiSpinner: document.getElementById('ai-spinner'),
+        btnAnalyze: document.getElementById('btn-analyze-ai'),
+        caracTbody: document.getElementById('carac-tbody'),
+        previewBox: document.getElementById('preview-box'),
+        removedInfo: document.getElementById('removed-brands-info'),
+        savedList: document.getElementById('saved-list'),
+        savedCount: document.getElementById('saved-count'),
+        printArea: document.getElementById('print-area'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      function showToast(msg, type = 'info') {
+        const colors = { info: 'bg-slate-900', success: 'bg-emerald-700', warning: 'bg-amber-600', error: 'bg-red-700' };
+        const t = document.createElement('div');
+        t.className = `${colors[type] || colors.info} text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg`;
+        t.textContent = msg;
+        el.toastContainer.appendChild(t);
+        setTimeout(() => t.remove(), 3200);
+      }
+
+      function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      /* ----------------------------------------------------------------------
+         APPEL API GEMINI AVEC EXPONENTIAL BACKOFF
+         ---------------------------------------------------------------------- */
+      async function callGeminiWithRetry(payload, maxRetries = 3) {
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          try {
+            const response = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+
+            if (response.ok) {
+              const result = await response.json();
+              const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (!text) throw new Error('Réponse vide de l\'IA.');
+              return JSON.parse(text);
+            }
+
+            if (response.status === 429 || response.status >= 500) {
+              if (attempt < maxRetries) {
+                await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+                continue;
+              }
+            }
+            throw new Error(`Erreur API (${response.status})`);
+          } catch (err) {
+            if (attempt === maxRetries) throw err;
+            await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+          }
+        }
+      }
+
+      const CCTB_SCHEMA = {
+        type: "OBJECT",
+        properties: {
+          tome: { type: "STRING" },
+          code: { type: "STRING" },
+          titre: { type: "STRING" },
+          unite: { type: "STRING" },
+          nature: { type: "STRING" },
+          quantite: { type: "NUMBER" },
+          description: { type: "STRING" },
+          caracteristiques: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                param: { type: "STRING" },
+                valeur: { type: "STRING" },
+                unite: { type: "STRING" },
+                exigence: { type: "STRING" }
+              },
+              propertyOrdering: ["param", "valeur", "unite", "exigence"]
+            }
+          },
+          normes: { type: "STRING" },
+          execution: { type: "STRING" },
+          essais: { type: "STRING" },
+          mesurage: { type: "STRING" },
+          marquesSupprimees: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          }
+        },
+        propertyOrdering: ["tome", "code", "titre", "unite", "nature", "quantite", "description", "caracteristiques", "normes", "execution", "essais", "mesurage", "marquesSupprimees"]
+      };
+
+      async function analyzeWithAI() {
+        const raw = el.rawText.value.trim();
+        if (!raw) {
+          showToast('Veuillez importer ou coller une fiche technique.', 'warning');
+          return;
+        }
+
+        setLoading(true, 'Analyse IA et neutralisation en cours...');
+        const systemPrompt = `Tu es un ingénieur senior spécialiste des marchés publics belges et du Cahier des Charges Type Bâtiments (CCTB 2022 - Wallonie).
+À partir de la fiche technique fournie :
+1. Identifie le Tome CCTB 2022 (ex: Tome 5 — HVAC, Tome 6 — Sanitaire, Tome 7 — Électricité) et propose un code poste et un titre neutre.
+2. SUPPRIME IMPÉRATIVEMENT toutes les marques commerciales, noms de fabricants, gammes, codes modèles et références commerciales (liste-les dans marquesSupprimees).
+3. Reformule en une prescription technique strictement neutre, objective et professionnelle.
+4. Extrais les paramètres techniques clés dans un tableau (param, valeur, unite, exigence minimale/maximale).
+5. Rédige les clauses de normes belges/européennes (NBN, EN, RGIE, PEB), exécution, essais/réception et mode de mesurage.`;
+
+        try {
+          const data = await callGeminiWithRetry({
+            contents: [{ parts: [{ text: raw }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: CCTB_SCHEMA
+            }
+          });
+          currentPoste = data;
+          writeFormFromPoste(currentPoste);
+          renderPreview();
+          setLoading(false, 'Analyse IA terminée avec succès.');
+          showToast('Description neutre générée par l\'IA !', 'success');
+        } catch (err) {
+          setLoading(false, 'Erreur lors de l\'appel IA.');
+          showToast('Impossible de contacter l\'IA : ' + err.message, 'error');
+        }
+      }
+
+      async function refineWithAI(mode) {
+        const instructions = {
+          concis: 'Rends cette prescription CCTB 2022 plus concise et directe tout en conservant toutes les exigences techniques chiffrées et la neutralité.',
+          neutralite: 'Vérifie rigoureusement qu\'aucune marque, modèle ou terme biaisé ne subsiste. Remplace tout élément non neutre par une formulation fonctionnelle conforme aux marchés publics belges.',
+          peb: 'Enrichis les clauses de normes et d\'exécution avec les exigences belges applicables (PEB Wallonie, RGIE/AREI, normes NBN EN, dossier As-Built).'
+        };
+
+        setLoading(true, 'Affinage IA en cours...');
+        try {
+          const data = await callGeminiWithRetry({
+            contents: [{ parts: [{ text: `Prescription actuelle (JSON) :\n${JSON.stringify(currentPoste)}\n\nConsigne : ${instructions[mode]}` }] }],
+            systemInstruction: { parts: [{ text: 'Tu es un expert CCTB 2022. Mets à jour le JSON fourni selon la consigne en conservant exactement le schéma.' }] },
+            generationConfig: {
+              responseMimeType: "application/json",
+              responseSchema: CCTB_SCHEMA
+            }
+          });
+          currentPoste = data;
+          writeFormFromPoste(currentPoste);
+          renderPreview();
+          setLoading(false, 'Affinage IA appliqué.');
+          showToast('Prescription affinée par l\'IA.', 'success');
+        } catch (err) {
+          setLoading(false, 'Erreur lors de l\'affinage IA.');
+          showToast('Erreur d\'affinage : ' + err.message, 'error');
+        }
+      }
+
+      function setLoading(isLoading, msg) {
+        el.btnAnalyze.disabled = isLoading;
+        el.aiSpinner.classList.toggle('hidden', !isLoading);
+        el.aiStatus.textContent = msg;
+      }
+
+      /* ----------------------------------------------------------------------
+         FORMULAIRE & APERÇU
+         ---------------------------------------------------------------------- */
+      function writeFormFromPoste(p) {
+        document.getElementById('f-tome').value = p.tome || '';
+        document.getElementById('f-code').value = p.code || '';
+        document.getElementById('f-titre').value = p.titre || '';
+        document.getElementById('f-unite').value = p.unite || 'pce';
+        document.getElementById('f-nature').value = p.nature || 'QF';
+        document.getElementById('f-quantite').value = p.quantite ?? 1;
+        document.getElementById('f-description').value = p.description || '';
+        document.getElementById('f-normes').value = p.normes || '';
+        document.getElementById('f-execution').value = p.execution || '';
+        document.getElementById('f-essais').value = p.essais || '';
+        document.getElementById('f-mesurage').value = p.mesurage || '';
+        renderCaracTable();
+      }
+
+      function readFormToPoste() {
+        currentPoste.tome = document.getElementById('f-tome').value.trim();
+        currentPoste.code = document.getElementById('f-code').value.trim();
+        currentPoste.titre = document.getElementById('f-titre').value.trim();
+        currentPoste.unite = document.getElementById('f-unite').value.trim();
+        currentPoste.nature = document.getElementById('f-nature').value;
+        currentPoste.quantite = parseFloat(document.getElementById('f-quantite').value) || 0;
+        currentPoste.description = document.getElementById('f-description').value.trim();
+        currentPoste.normes = document.getElementById('f-normes').value.trim();
+        currentPoste.execution = document.getElementById('f-execution').value.trim();
+        currentPoste.essais = document.getElementById('f-essais').value.trim();
+        currentPoste.mesurage = document.getElementById('f-mesurage').value.trim();
+        renderPreview();
+      }
+
+      function renderCaracTable() {
+        const list = currentPoste.caracteristiques || [];
+        el.caracTbody.innerHTML = list.map((c, idx) => `
+          <tr>
+            <td class="p-1.5"><input data-idx="${idx}" data-key="param" value="${esc(c.param)}" class="w-full border border-slate-300 rounded px-2 py-1 text-xs"></td>
+            <td class="p-1.5"><input data-idx="${idx}" data-key="valeur" value="${esc(c.valeur)}" class="w-full border border-slate-300 rounded px-2 py-1 text-xs"></td>
+            <td class="p-1.5"><input data-idx="${idx}" data-key="unite" value="${esc(c.unite)}" class="w-full border border-slate-300 rounded px-2 py-1 text-xs"></td>
+            <td class="p-1.5"><input data-idx="${idx}" data-key="exigence" value="${esc(c.exigence)}" class="w-full border border-slate-300 rounded px-2 py-1 text-xs"></td>
+            <td class="p-1.5 text-center"><button type="button" data-del="${idx}" class="text-red-500 hover:text-red-700 font-bold">✕</button></td>
+          </tr>
+        `).join('');
+      }
+
+      function buildPosteHtml(p) {
+        const rows = (p.caracteristiques || []).map(c => `
+          <tr class="border-b border-slate-200">
+            <td class="py-1.5 px-2 font-medium">${esc(c.param)}</td>
+            <td class="py-1.5 px-2 font-mono">${esc(c.valeur)} ${c.unite && c.unite !== '-' ? esc(c.unite) : ''}</td>
+            <td class="py-1.5 px-2 text-slate-600">${esc(c.exigence)}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="border-b-2 border-slate-900 pb-2 mb-3">
+            <div class="text-xs font-mono text-blue-700 font-bold">${esc(p.tome)} | Poste ${esc(p.code)}</div>
+            <h3 class="text-base font-bold text-slate-900 mt-0.5">${esc(p.titre)}</h3>
+            <div class="text-xs text-slate-500 mt-1">Unité : <strong>${esc(p.unite)}</strong> | Nature : <strong>${esc(p.nature)}</strong> | Quantité : <strong>${p.quantite}</strong></div>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">1. Description générale neutre</h4>
+              <p class="text-xs sm:text-sm">${esc(p.description)}</p>
+            </div>
+            ${rows ? `
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">2. Caractéristiques techniques minimales</h4>
+              <table class="w-full text-xs border border-slate-200 rounded-lg overflow-hidden">
+                <thead class="bg-slate-100 text-slate-700">
+                  <tr><th class="py-1.5 px-2 text-left">Paramètre</th><th class="py-1.5 px-2 text-left">Valeur</th><th class="py-1.5 px-2 text-left">Exigence</th></tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>` : ''}
+            ${p.normes ? `<div><h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">3. Normes &amp; Réglementations</h4><p class="text-xs sm:text-sm">${esc(p.normes)}</p></div>` : ''}
+            ${p.execution ? `<div><h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">4. Exécution &amp; Mise en œuvre</h4><p class="text-xs sm:text-sm">${esc(p.execution)}</p></div>` : ''}
+            ${p.essais ? `<div><h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">5. Essais, Contrôles &amp; Réception</h4><p class="text-xs sm:text-sm">${esc(p.essais)}</p></div>` : ''}
+            ${p.mesurage ? `<div><h4 class="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">6. Mode de mesurage</h4><p class="text-xs sm:text-sm">${esc(p.mesurage)}</p></div>` : ''}
+          </div>
+        `;
+      }
+
+      function buildPostePlainText(p) {
+        const lines = [
+          `${p.tome} | POSTE ${p.code} : ${p.titre}`,
+          `Unité : ${p.unite} | Nature : ${p.nature} | Quantité : ${p.quantite}`,
+          '',
+          '1. DESCRIPTION GÉNÉRALE NEUTRE',
+          p.description,
+          ''
+        ];
+        if (p.caracteristiques?.length) {
+          lines.push('2. CARACTÉRISTIQUES TECHNIQUES MINIMALES');
+          p.caracteristiques.forEach(c => lines.push(`- ${c.param} : ${c.valeur} ${c.unite !== '-' ? c.unite : ''} (${c.exigence})`));
+          lines.push('');
+        }
+        if (p.normes) lines.push('3. NORMES & RÉGLEMENTATIONS', p.normes, '');
+        if (p.execution) lines.push('4. EXÉCUTION & MISE EN ŒUVRE', p.execution, '');
+        if (p.essais) lines.push('5. ESSAIS & RÉCEPTION', p.essais, '');
+        if (p.mesurage) lines.push('6. MODE DE MESURAGE', p.mesurage, '');
+        return lines.join('\n');
+      }
+
+      function renderPreview() {
+        el.previewBox.innerHTML = buildPosteHtml(currentPoste);
+        const removed = currentPoste.marquesSupprimees || [];
+        el.removedInfo.textContent = removed.length
+          ? `Neutralisé (${removed.length} marque/réf. supprimée(s) : ${removed.slice(0, 4).join(', ')})`
+          : 'Conforme neutralité Marchés Publics (CCTB 2022)';
+      }
+
+      /* ----------------------------------------------------------------------
+         IMPORTATION FICHIERS (.PDF, .TXT, .CSV, .JSON)
+         ---------------------------------------------------------------------- */
+      async function handleFile(file) {
+        if (!file) return;
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (['txt', 'csv', 'json'].includes(ext)) {
+          el.rawText.value = await file.text();
+          showToast(`Fichier "${file.name}" chargé.`, 'success');
+          return;
+        }
+        if (ext === 'pdf') {
+          try {
+            showToast(`Extraction PDF "${file.name}"...`, 'info');
+            const buf = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+            let text = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const page = await pdf.getPage(i);
+              const content = await page.getTextContent();
+              text += content.items.map(it => it.str).join(' ') + '\n';
+            }
+            el.rawText.value = text.trim() || `PDF sans couche texte (${file.name}). Collez les données techniques ici.`;
+            showToast(`PDF extrait (${pdf.numPages} page(s)).`, 'success');
+          } catch (e) {
+            showToast('Erreur de lecture PDF.', 'error');
+          }
+          return;
+        }
+        showToast('Format non supporté.', 'warning');
+      }
+
+      /* ----------------------------------------------------------------------
+         GESTION MULTI-POSTES & EXPORTS
+         ---------------------------------------------------------------------- */
+      function renderSavedList() {
+        el.savedCount.textContent = savedPostes.length;
+        if (!savedPostes.length) {
+          el.savedList.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">Aucun poste enregistré.</p>';
+          return;
+        }
+        el.savedList.innerHTML = savedPostes.map((p, i) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer" data-load="${i}">
+            <div class="min-w-0">
+              <div class="text-xs font-mono font-bold text-blue-700">${esc(p.code)} <span class="text-slate-400 font-sans">(${p.quantite} ${esc(p.unite)})</span></div>
+              <div class="text-xs font-semibold text-slate-800 truncate">${esc(p.titre)}</div>
+            </div>
+            <button type="button" data-del-saved="${i}" class="text-xs text-red-500 hover:text-red-700 font-bold px-1.5">✕</button>
+          </div>
+        `).join('');
+      }
+
+      function saveStorage() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(savedPostes)); } catch (e) {}
+      }
+
+      function downloadFile(name, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      /* ----------------------------------------------------------------------
+         INITIALISATION & ÉVÉNEMENTS
+         ---------------------------------------------------------------------- */
+      function init() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) savedPostes = JSON.parse(raw) || [];
+        } catch (e) {}
+
+        writeFormFromPoste(currentPoste);
+        renderPreview();
+        renderSavedList();
+
+        // Import
+        document.getElementById('btn-browse').addEventListener('click', () => el.fileInput.click());
+        el.dropzone.addEventListener('click', () => el.fileInput.click());
+        el.fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+        el.dropzone.addEventListener('dragover', e => { e.preventDefault(); el.dropzone.classList.add('border-blue-500'); });
+        el.dropzone.addEventListener('dragleave', () => el.dropzone.classList.remove('border-blue-500'));
+        el.dropzone.addEventListener('drop', e => { e.preventDefault(); el.dropzone.classList.remove('border-blue-500'); handleFile(e.dataTransfer.files[0]); });
+
+        // Exemples
+        document.querySelectorAll('.example-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            el.rawText.value = EXAMPLES[b.dataset.ex] || '';
+            showToast('Exemple chargé. Cliquez sur "Analyser & Générer avec l\'IA".', 'info');
+          });
+        });
+
+        // IA
+        el.btnAnalyze.addEventListener('click', analyzeWithAI);
+        document.querySelectorAll('.refine-btn').forEach(b => {
+          b.addEventListener('click', () => refineWithAI(b.dataset.mode));
+        });
+
+        // Onglets éditeur
+        document.querySelectorAll('.edit-tab').forEach(b => {
+          b.addEventListener('click', () => {
+            document.querySelectorAll('.edit-tab').forEach(x => { x.classList.remove('bg-blue-600', 'text-white'); x.classList.add('text-slate-600'); });
+            document.querySelectorAll('.edit-pane').forEach(p => p.classList.add('hidden'));
+            b.classList.add('bg-blue-600', 'text-white');
+            b.classList.remove('text-slate-600');
+            document.getElementById(b.dataset.tab).classList.remove('hidden');
+          });
+        });
+
+        // Onglets mobile
+        document.querySelectorAll('.mobile-tab').forEach(b => {
+          b.addEventListener('click', () => {
+            document.querySelectorAll('.mobile-tab').forEach(x => { x.classList.remove('bg-blue-600', 'text-white'); x.classList.add('bg-slate-100', 'text-slate-700'); });
+            b.classList.add('bg-blue-600', 'text-white');
+            b.classList.remove('bg-slate-100', 'text-slate-700');
+            document.getElementById('col-left').classList.toggle('hidden', b.dataset.target !== 'col-left');
+            document.getElementById('col-right').classList.toggle('hidden', b.dataset.target !== 'col-right');
+            document.getElementById('col-right').classList.toggle('flex', b.dataset.target === 'col-right');
+          });
+        });
+
+        // Édition formulaire
+        ['f-tome', 'f-code', 'f-titre', 'f-unite', 'f-nature', 'f-quantite', 'f-description', 'f-normes', 'f-execution', 'f-essais', 'f-mesurage'].forEach(id => {
+          document.getElementById(id).addEventListener('input', readFormToPoste);
+        });
+
+        el.caracTbody.addEventListener('input', e => {
+          const idx = e.target.dataset.idx, key = e.target.dataset.key;
+          if (idx !== undefined && key) {
+            currentPoste.caracteristiques[idx][key] = e.target.value;
+            renderPreview();
+          }
+        });
+        el.caracTbody.addEventListener('click', e => {
+          const del = e.target.dataset.del;
+          if (del !== undefined) {
+            currentPoste.caracteristiques.splice(parseInt(del, 10), 1);
+            renderCaracTable();
+            renderPreview();
+          }
+        });
+        document.getElementById('btn-add-carac').addEventListener('click', () => {
+          currentPoste.caracteristiques = currentPoste.caracteristiques || [];
+          currentPoste.caracteristiques.push({ param: 'Paramètre', valeur: '', unite: '-', exigence: '' });
+          renderCaracTable();
+          renderPreview();
+        });
+
+        // Cahier des charges
+        document.getElementById('btn-add-cahier').addEventListener('click', () => {
+          readFormToPoste();
+          savedPostes.push(JSON.parse(JSON.stringify(currentPoste)));
+          saveStorage();
+          renderSavedList();
+          showToast('Poste ajouté au Cahier des Charges.', 'success');
+        });
+        el.savedList.addEventListener('click', e => {
+          const del = e.target.dataset.delSaved;
+          if (del !== undefined) {
+            e.stopPropagation();
+            savedPostes.splice(parseInt(del, 10), 1);
+            saveStorage();
+            renderSavedList();
+            return;
+          }
+          const card = e.target.closest('[data-load]');
+          if (card) {
+            currentPoste = JSON.parse(JSON.stringify(savedPostes[parseInt(card.dataset.load, 10)]));
+            writeFormFromPoste(currentPoste);
+            renderPreview();
+          }
+        });
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+          savedPostes = [];
+          saveStorage();
+          renderSavedList();
+          showToast('Cahier des charges vidé.', 'info');
+        });
+
+        // Copier & Exports
+        document.getElementById('btn-copy').addEventListener('click', () => {
+          const ta = document.createElement('textarea');
+          ta.value = buildPostePlainText(currentPoste);
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Description neutre copiée !', 'success');
+        });
+
+        document.getElementById('btn-export-word').addEventListener('click', () => {
+          const list = savedPostes.length ? savedPostes : [currentPoste];
+          const body = list.map(p => `<div style="margin-bottom:24px;">${buildPosteHtml(p)}</div><hr/>`).join('');
+          const doc = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif;font-size:10.5pt;}table{border-collapse:collapse;width:100%;}th,td{border:1px solid #cbd5e1;padding:5px;}</style></head><body><h1>Cahier des Charges CCTB 2022</h1>${body}</body></html>`;
+          downloadFile('CCTB2022_Cahier_Charges.doc', '\ufeff' + doc, 'application/msword');
+          showToast('Export Word (.doc) lancé.', 'success');
+        });
+
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+          const list = savedPostes.length ? savedPostes : [currentPoste];
+          const rows = ['Tome;Code;Titre;Unite;Nature;Quantite', ...list.map(p =>
+            `"${p.tome}";"${p.code}";"${p.titre.replace(/"/g, '""')}";"${p.unite}";"${p.nature}";${p.quantite}`
+          )];
+          downloadFile('Metre_CCTB2022.csv', '\ufeff' + rows.join('\n'), 'text/csv;charset=utf-8');
+          showToast('Export Métré (.csv) lancé.', 'success');
+        });
+
+        document.getElementById('btn-print-pdf').addEventListener('click', () => {
+          const list = savedPostes.length ? savedPostes : [currentPoste];
+          el.printArea.innerHTML = `<h1 style="font-size:16pt;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:16px;">Cahier Spécial des Charges — CCTB 2022</h1>` +
+            list.map(p => `<div class="print-poste">${buildPosteHtml(p)}</div>`).join('');
+          window.print();
+        });
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
