@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Autocsc — Studio CCTB v01.13</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    @media print {
+      .no-print { display: none !important; }
+      #print-area { display: block !important; }
+      body { background: white !important; color: black !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-16">
+
+  <!-- HEADER -->
+  <header class="bg-slate-900 text-white px-4 py-4 shadow-md no-print">
+    <div class="max-w-4xl mx-auto">
+      <div class="flex items-start gap-3">
+        <div class="bg-blue-600 p-2.5 rounded-xl shrink-0 mt-0.5">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight">Autocsc</h1>
+            <span id="cctb-version-badge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-800 text-blue-300 border border-slate-700">
+              Référentiel CCTB v01.13 (17/03/2026)
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">Studio CCTB — Extracteur &amp; Générateur de Prescriptions Neutres</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 mt-3">
+        <button onclick="openRefModal()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg transition">
+          Référentiel CCTB
+        </button>
+        <button onclick="openCdcModal()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition">
+          Cahier des Charges (<span id="cdc-count">0</span>)
+        </button>
+        <button onclick="openKeyModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition">
+          <span id="key-dot" class="w-2 h-2 rounded-full bg-red-500"></span>
+          Clé IA (Groq)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-4xl mx-auto px-3 sm:px-4 mt-4 space-y-4 no-print">
+
+    <!-- STEP 1: IMPORT & ANALYSE -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">1</span>
+        <h2 class="font-bold text-slate-900 text-sm sm:text-base">Importer une fiche technique</h2>
+      </div>
+
+      <label for="file-input" class="block border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-xl p-4 text-center cursor-pointer transition bg-slate-50">
+        <p class="text-sm font-semibold text-slate-700">Choisir ou déposer un fichier (.pdf, .txt, .csv, .json)</p>
+        <p class="text-xs text-slate-500 mt-1">Extraction PDF.js &amp; nettoyage automatique des caractères parasites</p>
+        <input id="file-input" type="file" accept=".pdf,.txt,.csv,.json,application/pdf,text/plain" class="hidden" onchange="handleFileSelect(event)" />
+      </label>
+
+      <textarea id="raw-input" rows="5" placeholder="Collez ici le texte d'une fiche technique..." class="w-full mt-3 p-3 text-xs sm:text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"></textarea>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 mt-3">
+        <div class="flex items-center gap-2">
+          <label for="neutrality-mode" class="text-xs font-semibold text-slate-600">Neutralité :</label>
+          <select id="neutrality-mode" class="text-xs sm:text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+            <option value="strict">Strictement neutre (sans marque)</option>
+            <option value="equivalent">Avec mention « ou équivalent »</option>
+          </select>
+        </div>
+
+        <button id="analyze-btn" onclick="analyzeTechSheet()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+          <span>Analyser &amp; Générer</span>
+        </button>
+      </div>
+
+      <p id="status-msg" class="text-xs text-slate-500 mt-2"></p>
+    </section>
+
+    <!-- STEP 2: IDENTIFICATION -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">2</span>
+          <h2 class="font-bold text-slate-900 text-sm sm:text-base">Identification &amp; Enregistrement</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 text-xs font-semibold bg-slate-100 text-slate-600 rounded">CCTB v01.13</span>
+          <span id="edit-badge" class="hidden px-2 py-0.5 text-xs font-semibold bg-amber-100 text-amber-800 rounded">Mode édition</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Code poste CCTB</label>
+          <input id="post-code" type="text" placeholder="ex: 62.11.1a" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" oninput="updateLivePreview()" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tome</label>
+          <input id="post-tome" type="text" placeholder="ex: Tome 6 — HVAC - sanitaires" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" oninput="updateLivePreview()" />
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Titre neutre du poste</label>
+        <input id="post-title" type="text" placeholder="ex: Unité intérieure de climatisation type cassette 360°" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" oninput="updateLivePreview()" />
+      </div>
+
+      <div class="flex flex-wrap gap-2 mt-4">
+        <button onclick="savePost(false)" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">
+          Enregistrer comme nouveau
+        </button>
+        <button id="update-post-btn" onclick="savePost(true)" class="hidden px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition">
+          Mettre à jour le poste
+        </button>
+        <button id="cancel-edit-btn" onclick="cancelEdit()" class="hidden px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition">
+          Annuler édition
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 3: DESCRIPTION NEUTRE -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center">3</span>
+          <h2 class="font-bold text-slate-900 text-sm sm:text-base">Description Neutre Générée</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <select id="layout-mode" onchange="applyLayoutMode()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-slate-50 text-slate-800 font-semibold">
+            <option value="compact">Mise en page : Compacte</option>
+            <option value="cctb6">Mise en page : 6 sections CCTB</option>
+          </select>
+          <button onclick="copyNeutralText()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg transition">Copier</button>
+          <button onclick="exportWord()" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition">Word (.doc)</button>
+          <button onclick="exportCsv()" class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">Métré (.csv)</button>
+          <button onclick="printPdf()" class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg transition">PDF / Imprimer</button>
+        </div>
+      </div>
+
+      <textarea id="neutral-desc" rows="8" placeholder="La prescription neutre apparaîtra ici..." class="w-full p-3 text-xs sm:text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+
+      <!-- CARACTÉRISTIQUES TECHNIQUES -->
+      <div class="mt-4">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Tableau des caractéristiques techniques</h3>
+          <button onclick="addSpecRow()" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded">+ Ajouter ligne</button>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2">Paramètre</th>
+                <th class="px-3 py-2">Valeur / Exigence</th>
+                <th class="px-2 py-2 w-10"></th>
+              </tr>
+            </thead>
+            <tbody id="specs-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PRINT AREA -->
+  <div id="print-area" class="hidden p-6"></div>
+
+  <!-- MODAL: CLÉ API GROQ -->
+  <div id="key-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl">
+      <h3 class="font-bold text-base text-slate-900">Configuration Clé API Groq</h3>
+      <p class="text-xs text-slate-500 mt-1">
+        Modèles utilisés : <code>openai/gpt-oss-20b</code> et <code>openai/gpt-oss-120b</code> (gratuits).<br>
+        Obtenez une clé gratuite sur <a href="https://console.groq.com/keys" target="_blank" class="text-blue-600 underline font-semibold">console.groq.com/keys</a>.
+      </p>
+      <input id="api-key-input" type="password" placeholder="Collez votre clé API Groq (gsk_...)..." class="w-full mt-3 px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="closeModal('key-modal')" class="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg">Fermer</button>
+        <button onclick="saveApiKey()" class="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CAHIER DES CHARGES -->
+  <div id="cdc-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-base text-slate-900">Cahier des Charges (Postes enregistrés)</h3>
+        <button onclick="closeModal('cdc-modal')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+      <div id="cdc-list" class="flex-1 overflow-y-auto space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: RÉFÉRENTIEL CCTB -->
+  <div id="ref-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <h3 class="font-bold text-base text-slate-900">Référentiel CCTB v01.13 (17/03/2026)</h3>
+          <p class="text-xs text-slate-500">Postes types utilisés pour guider la classification</p>
+        </div>
+        <button onclick="closeModal('ref-modal')" class="text-slate-400 hover:text-slate-600 font-bold text-lg">&times;</button>
+      </div>
+      <div id="ref-list" class="flex-1 overflow-y-auto space-y-2 my-3"></div>
+      <div class="border-t border-slate-200 pt-3 flex flex-wrap gap-2">
+        <input id="new-ref-code" type="text" placeholder="Code (ex: 62.11.1a)" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg w-28" />
+        <input id="new-ref-tome" type="text" placeholder="Tome (ex: Tome 6)" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg w-28" />
+        <input id="new-ref-title" type="text" placeholder="Intitulé officiel" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg flex-1" />
+        <button onclick="addRefItem()" class="px-3 py-1.5 bg-indigo-600 text-white text-xs font-semibold rounded-lg">Ajouter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg z-50 max-w-[90vw] text-center"></div>
+
+  <script>
+    const CCTB_OFFICIAL_DB = {
+      version: "01.13",
+      releaseDate: "17/03/2026",
+      label: "CCTB v01.13 (17/03/2026)"
+    };
+
+    const DEFAULT_REF = [
+      { code: "52.21.1a", tome: "Tome 5 — Fermetures et finitions intérieures", title: "Membranes souples étanches aux matières gazeuses / pare-vapeur" },
+      { code: "61.11.1a", tome: "Tome 6 — HVAC - sanitaires", title: "Chaudières et générateurs de chaleur" },
+      { code: "62.11.1a", tome: "Tome 6 — HVAC - sanitaires", title: "Climatisation — unités intérieures / pompes à chaleur air-air" },
+      { code: "62.12.1a", tome: "Tome 6 — HVAC - sanitaires", title: "Climatisation — unités extérieures / groupes frigorifiques" },
+      { code: "63.11.1a", tome: "Tome 6 — HVAC - sanitaires", title: "Ventilation double flux avec récupération de chaleur" },
+      { code: "64.11.1a", tome: "Tome 6 — HVAC - sanitaires", title: "Appareils sanitaires et robinetterie" },
+      { code: "71.11.1a", tome: "Tome 7 — Électricité", title: "Tableaux électriques et appareillage de protection" }
+    ];
+
+    const safeStorage = {
+      get(key, fallback) {
+        try {
+          const val = localStorage.getItem(key);
+          return val !== null ? val : fallback;
+        } catch (e) { return fallback; }
+      },
+      set(key, val) {
+        try { localStorage.setItem(key, val); } catch (e) {}
+      }
+    };
+
+    let apiKey = safeStorage.get("autocsc_groq_key", "");
+    let savedPosts = JSON.parse(safeStorage.get("autocsc_posts_v1", "[]"));
+    let refItems = JSON.parse(safeStorage.get("autocsc_ref_v2", JSON.stringify(DEFAULT_REF)));
+    let currentSpecs = [];
+    let editingPostId = null;
+
+    if (typeof pdfjsLib !== "undefined") {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    function init() {
+      updateKeyIndicator();
+      updateCdcCount();
+      renderSpecsTable();
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-4 left-1/2 -translate-x-1/2 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg z-50 max-w-[90vw] text-center ${isError ? "bg-amber-600" : "bg-slate-900"}`;
+      t.classList.remove("hidden");
+      setTimeout(() => t.classList.add("hidden"), 4500);
+    }
+
+    function updateKeyIndicator() {
+      const dot = document.getElementById("key-dot");
+      if (apiKey && apiKey.trim().length > 10) {
+        dot.classList.remove("bg-red-500");
+        dot.classList.add("bg-emerald-400");
+      } else {
+        dot.classList.remove("bg-emerald-400");
+        dot.classList.add("bg-red-500");
+      }
+    }
+
+    function openKeyModal() {
+      document.getElementById("api-key-input").value = apiKey;
+      document.getElementById("key-modal").classList.remove("hidden");
+    }
+
+    function saveApiKey() {
+      apiKey = document.getElementById("api-key-input").value.trim();
+      safeStorage.set("autocsc_groq_key", apiKey);
+      updateKeyIndicator();
+      closeModal("key-modal");
+      showToast("Clé API Groq enregistrée.");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function sanitizePdfText(text) {
+      return text
+        .replace(/æ/g, " : ")
+        .replace(/[\u2022\u25CF\u25AA\u25AB]/g, "\n- ")
+        .replace(/\r\n/g, "\n")
+        .replace(/[ \t]{2,}/g, " ")
+        .trim();
+    }
+
+    async function handleFileSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const status = document.getElementById("status-msg");
+      status.textContent = `Lecture de ${file.name}...`;
+
+      try {
+        if (file.name.toLowerCase().endsWith(".pdf")) {
+          const arrayBuffer = await file.arrayBuffer();
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          let fullText = "";
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const content = await page.getTextContent();
+            fullText += content.items.map(item => item.str).join(" ") + "\n";
+          }
+          document.getElementById("raw-input").value = sanitizePdfText(fullText);
+        } else {
+          const text = await file.text();
+          document.getElementById("raw-input").value = sanitizePdfText(text);
+        }
+        status.textContent = `Fichier "${file.name}" importé et nettoyé.`;
+      } catch (err) {
+        status.textContent = `Erreur lecture fichier : ${err.message}`;
+        showToast("Impossible de lire ce fichier.", true);
+      }
+    }
+
+    function enforceCctbCoherence(data) {
+      if (!data.code) data.code = "À préciser";
+      if (!data.tome) data.tome = "À préciser";
+      return data;
+    }
+
+    async function analyzeTechSheet() {
+      const rawText = sanitizePdfText(document.getElementById("raw-input").value);
+      if (!rawText) {
+        showToast("Veuillez importer ou coller une fiche technique.", true);
+        return;
+      }
+
+      const btn = document.getElementById("analyze-btn");
+      const status = document.getElementById("status-msg");
+      const neutrality = document.getElementById("neutrality-mode").value;
+
+      btn.disabled = true;
+      btn.classList.add("opacity-60");
+      status.textContent = "Analyse en cours avec Groq...";
+
+      // Modèles Groq actifs et gratuits
+      const modelsToTry = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
+
+      if (apiKey && apiKey.trim().length > 10) {
+        let lastError = null;
+        for (let i = 0; i < modelsToTry.length; i++) {
+          const model = modelsToTry[i];
+          try {
+            if (i > 0) {
+              status.textContent = `Modèle précédent saturé, tentative avec ${model}...`;
+              await new Promise(r => setTimeout(r, 1000));
+            }
+            const result = await callGroqModel(model, rawText, neutrality);
+            applyAnalysisResult(enforceCctbCoherence(result));
+            status.textContent = `Analyse IA Groq (${model}) terminée avec succès.`;
+            btn.disabled = false;
+            btn.classList.remove("opacity-60");
+            return;
+          } catch (err) {
+            lastError = err;
+            const isRetryable = /HTTP (503|429)/.test(err.message);
+            if (!isRetryable) break;
+          }
+        }
+        status.textContent = `Repli local activé (${lastError ? lastError.message : "Erreur API"}).`;
+        showToast(`Erreur API Groq (${lastError ? lastError.message : "Erreur"}) : bascule sur l'analyseur local.`, true);
+      } else {
+        status.textContent = "Aucune clé API : analyseur local utilisé.";
+      }
+
+      const localResult = localAnalyze(rawText, neutrality);
+      applyAnalysisResult(enforceCctbCoherence(localResult));
+      btn.disabled = false;
+      btn.classList.remove("opacity-60");
+    }
+
+    async function callGroqModel(modelName, rawText, neutrality) {
+      const url = "https://api.groq.com/openai/v1/chat/completions";
+
+      const refSummary = refItems.map(r => `${r.code} (${r.tome}): ${r.title}`).join("\n");
+      const neutralityInstruction = neutrality === "strict"
+        ? "Supprime STRICTEMENT toute marque, tout nom de fabricant, toute référence commerciale et tout site web."
+        : "Supprime les marques ou ajoute systématiquement la mention 'ou équivalent' si une caractéristique est spécifique.";
+
+      const prompt = `Tu es un expert en rédaction de cahiers des charges publics belges selon le référentiel officiel ${CCTB_OFFICIAL_DB.label} (CCTB 2022).
+Analyse la fiche technique suivante, détermine le code poste CCTB et le Tome exacts qui correspondent à l'équipement décrit, puis génère une prescription technique neutre incluant OBLIGATOIREMENT les caractéristiques techniques (puissances, débits, fluide frigorigène, dimensions, rendement, alimentation, acoustique, etc. selon la fiche) à la fois dans "specs" (au moins 5 à 10 lignes détaillées) et dans "description".
+Rappel de structure CCTB :
+- Tome 5 : Fermetures et finitions intérieures
+- Tome 6 : HVAC - sanitaires
+- Tome 7 : Électricité
+
+${neutralityInstruction}
+Exemples de postes du référentiel utilisateur :
+${refSummary}
+
+Réponds UNIQUEMENT en JSON valide avec cette structure exacte :
+{
+  "code": "Code poste CCTB exact (ex: 62.11.1a)",
+  "tome": "Tome CCTB exact (ex: Tome 6 — HVAC - sanitaires)",
+  "title": "Titre neutre du poste",
+  "description": "Texte complet de la description neutre",
+  "specs": [
+    { "param": "Nom du paramètre technique", "value": "Valeur chiffrée ou exigence neutre" }
+  ]
+}
+
+Fiche technique :
+${rawText}`;
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey.trim()}`
+        },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [
+            { role: "system", content: "Tu es un assistant qui répond exclusivement en JSON valide." },
+            { role: "user", content: prompt }
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.1,
+          max_tokens: 4096
+        })
+      });
+
+      if (!response.ok) {
+        let errDetail = `HTTP ${response.status}`;
+        try {
+          const errJson = await response.json();
+          if (errJson.error && errJson.error.message) {
+            errDetail += ` - ${errJson.error.message}`;
+          }
+        } catch (e) {}
+        throw new Error(errDetail);
+      }
+
+      const data = await response.json();
+      const text = data.choices?.[0]?.message?.content;
+      if (!text || !text.trim()) {
+        throw new Error("Réponse vide de Groq (contenu JSON vide ou invalide)");
+      }
+      return JSON.parse(text);
+    }
+
+    function localAnalyze(rawText, neutrality) {
+      let cleaned = rawText
+        .replace(/\b(fujitsu|airstage|daikin|mitsubishi|lg|samsung|carrier|toshiba|bosch|viessmann|vaillant)\b/gi, neutrality === "strict" ? "[équipement]" : "type similaire ou équivalent")
+        .replace(/www\.[a-z0-9.-]+\.[a-z]{2,}/gi, "");
+
+      return {
+        code: "62.11.1a",
+        tome: "Tome 6 — HVAC - sanitaires",
+        title: "Équipement technique conforme au CCTB v01.13",
+        description: `Fourniture et pose d'un équipement conforme aux prescriptions du ${CCTB_OFFICIAL_DB.label}.\n\nSpécifications extraites :\n${cleaned.slice(0, 800)}`,
+        specs: [
+          { param: "Référentiel", value: CCTB_OFFICIAL_DB.label },
+          { param: "Neutralité", value: neutrality === "strict" ? "Strictement neutre" : "Ou équivalent" }
+        ]
+      };
+    }
+
+    let lastBaseDescription = "";
+
+    function buildSixSectionDescription(res, baseDesc) {
+      const code = (res.code || document.getElementById("post-code").value || "XX.XX.XX").trim();
+      const tome = (res.tome || document.getElementById("post-tome").value || "Tome CCTB").trim();
+      const title = (res.title || document.getElementById("post-title").value || "Poste technique").trim();
+      const specsList = Array.isArray(res.specs) ? res.specs : currentSpecs;
+
+      const specBullets = specsList
+        .filter(s => (s.param || "").trim() || (s.value || "").trim())
+        .map(s => `- ${s.param} : ${s.value}`)
+        .join("\n");
+
+      const header = `${tome} | POSTE ${code} : ${title}\nUnité : pce | Nature : Fourniture et pose | Quantité : 1`;
+      const sec1 = `1. DESCRIPTION GÉNÉRALE NEUTRE\n${(baseDesc || "").trim() || "Fourniture et pose d'un équipement conforme aux prescriptions techniques et au référentiel en vigueur."}`;
+      const sec2 = `2. CARACTÉRISTIQUES TECHNIQUES MINIMALES\n${specBullets || "- Caractéristiques techniques : Selon prescriptions et normes en vigueur"}`;
+      const sec3 = `3. NORMES & RÉGLEMENTATIONS\nConformité aux normes européennes et belges applicables, marquage CE et installation électrique conforme au RGIE.`;
+      const sec4 = `4. EXÉCUTION & MISE EN ŒUVRE\nFourniture, pose, fixation adaptée avec dispositifs antivibratoires, raccordements et finitions soignées selon les règles de l'art.`;
+      const sec5 = `5. ESSAIS & RÉCEPTION\nVérification du bon fonctionnement, contrôles d'étanchéité/sécurité, essais de mise en service et réglage des paramètres.`;
+      const sec6 = `6. MODE DE MESURAGE\nÀ la pièce (pce) comprenant l'équipement complet, les accessoires de pose et de raccordement, essais et mise en service.`;
+
+      return `${header}\n\n${sec1}\n\n${sec2}\n\n${sec3}\n\n${sec4}\n\n${sec5}\n\n${sec6}`;
+    }
+
+    function applyLayoutMode() {
+      const modeSelect = document.getElementById("layout-mode");
+      const descEl = document.getElementById("neutral-desc");
+      if (!modeSelect || !descEl) return;
+
+      const currentVal = descEl.value.trim();
+      if (!lastBaseDescription && currentVal) {
+        lastBaseDescription = currentVal;
+      }
+
+      const resObj = {
+        code: document.getElementById("post-code").value.trim(),
+        tome: document.getElementById("post-tome").value.trim(),
+        title: document.getElementById("post-title").value.trim(),
+        specs: currentSpecs
+      };
+
+      if (modeSelect.value === "cctb6") {
+        const cleanBase = lastBaseDescription.replace(/^1\. DESCRIPTION GÉNÉRALE NEUTRE\n/m, "").split("\n\n2. CARACTÉRISTIQUES TECHNIQUES MINIMALES")[0];
+        descEl.value = buildSixSectionDescription(resObj, cleanBase);
+      } else if (lastBaseDescription) {
+        descEl.value = lastBaseDescription;
+      }
+    }
+
+    function applyAnalysisResult(res) {
+      document.getElementById("post-code").value = res.code || "";
+      document.getElementById("post-tome").value = res.tome || "";
+      document.getElementById("post-title").value = res.title || "";
+      currentSpecs = Array.isArray(res.specs) ? res.specs : [];
+      let descText = (res.description || "").trim();
+      if (currentSpecs.length > 0) {
+        const specsLines = currentSpecs
+          .filter(s => (s.param || "").trim() || (s.value || "").trim())
+          .map(s => `- ${s.param} : ${s.value}`)
+          .join("\n");
+        if (specsLines) {
+          descText += (descText ? "\n\n" : "") + "Caractéristiques techniques :\n" + specsLines;
+        }
+      }
+      lastBaseDescription = descText;
+      const modeSelect = document.getElementById("layout-mode");
+      if (modeSelect && modeSelect.value === "cctb6") {
+        document.getElementById("neutral-desc").value = buildSixSectionDescription(res, res.description || "");
+      } else {
+        document.getElementById("neutral-desc").value = descText;
+      }
+      renderSpecsTable();
+    }
+
+    function renderSpecsTable() {
+      const tbody = document.getElementById("specs-tbody");
+      tbody.innerHTML = "";
+      currentSpecs.forEach((s, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="px-2 py-1.5"><input type="text" value="${escapeHtml(s.param)}" onchange="currentSpecs[${idx}].param=this.value" class="w-full px-2 py-1 border border-slate-200 rounded" /></td>
+          <td class="px-2 py-1.5"><input type="text" value="${escapeHtml(s.value)}" onchange="currentSpecs[${idx}].value=this.value" class="w-full px-2 py-1 border border-slate-200 rounded" /></td>
+          <td class="px-2 py-1.5 text-center"><button onclick="removeSpecRow(${idx})" class="text-red-500 font-bold">&times;</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addSpecRow() {
+      currentSpecs.push({ param: "", value: "" });
+      renderSpecsTable();
+    }
+
+    function removeSpecRow(idx) {
+      currentSpecs.splice(idx, 1);
+      renderSpecsTable();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function updateLivePreview() {}
+
+    function savePost(isUpdate) {
+      const post = {
+        id: isUpdate && editingPostId ? editingPostId : Date.now().toString(),
+        code: document.getElementById("post-code").value.trim(),
+        tome: document.getElementById("post-tome").value.trim(),
+        title: document.getElementById("post-title").value.trim(),
+        description: document.getElementById("neutral-desc").value.trim(),
+        specs: JSON.parse(JSON.stringify(currentSpecs)),
+        cctbVersion: CCTB_OFFICIAL_DB.version,
+        updatedAt: new Date().toLocaleDateString("fr-BE")
+      };
+
+      if (!post.title && !post.description) {
+        showToast("Veuillez générer ou saisir un poste avant d'enregistrer.", true);
+        return;
+      }
+
+      if (isUpdate && editingPostId) {
+        const idx = savedPosts.findIndex(p => p.id === editingPostId);
+        if (idx !== -1) savedPosts[idx] = post;
+        showToast("Poste mis à jour.");
+      } else {
+        savedPosts.push(post);
+        showToast("Poste enregistré dans le Cahier des Charges.");
+      }
+
+      safeStorage.set("autocsc_posts_v1", JSON.stringify(savedPosts));
+      updateCdcCount();
+      cancelEdit();
+    }
+
+    function updateCdcCount() {
+      document.getElementById("cdc-count").textContent = savedPosts.length;
+    }
+
+    function openCdcModal() {
+      const list = document.getElementById("cdc-list");
+      list.innerHTML = savedPosts.length === 0 ? `<p class="text-xs text-slate-500">Aucun poste enregistré.</p>` : "";
+      savedPosts.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "p-3 border border-slate-200 rounded-xl bg-slate-50 flex items-start justify-between gap-2";
+        div.innerHTML = `
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-slate-900">${escapeHtml(p.code)} — ${escapeHtml(p.title)}</p>
+            <p class="text-xs text-slate-500">${escapeHtml(p.tome)} | CCTB v${escapeHtml(p.cctbVersion || "01.13")}</p>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button onclick="loadPostForEdit('${p.id}')" class="px-2 py-1 bg-blue-600 text-white text-xs rounded">Modifier</button>
+            <button onclick="deletePost('${p.id}')" class="px-2 py-1 bg-red-600 text-white text-xs rounded">Suppr.</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+      document.getElementById("cdc-modal").classList.remove("hidden");
+    }
+
+    function loadPostForEdit(id) {
+      const p = savedPosts.find(item => item.id === id);
+      if (!p) return;
+      editingPostId = p.id;
+      document.getElementById("post-code").value = p.code || "";
+      document.getElementById("post-tome").value = p.tome || "";
+      document.getElementById("post-title").value = p.title || "";
+      document.getElementById("neutral-desc").value = p.description || "";
+      currentSpecs = Array.isArray(p.specs) ? JSON.parse(JSON.stringify(p.specs)) : [];
+      renderSpecsTable();
+      document.getElementById("edit-badge").classList.remove("hidden");
+      document.getElementById("update-post-btn").classList.remove("hidden");
+      document.getElementById("cancel-edit-btn").classList.remove("hidden");
+      closeModal("cdc-modal");
+    }
+
+    function cancelEdit() {
+      editingPostId = null;
+      document.getElementById("edit-badge").classList.add("hidden");
+      document.getElementById("update-post-btn").classList.add("hidden");
+      document.getElementById("cancel-edit-btn").classList.add("hidden");
+    }
+
+    function deletePost(id) {
+      savedPosts = savedPosts.filter(p => p.id !== id);
+      safeStorage.set("autocsc_posts_v1", JSON.stringify(savedPosts));
+      updateCdcCount();
+      openCdcModal();
+    }
+
+    function openRefModal() {
+      const list = document.getElementById("ref-list");
+      list.innerHTML = "";
+      refItems.forEach((r, idx) => {
+        const div = document.createElement("div");
+        div.className = "p-2.5 border border-slate-200 rounded-lg flex items-center justify-between gap-2 text-xs";
+        div.innerHTML = `
+          <div><span class="font-bold">${escapeHtml(r.code)}</span> (${escapeHtml(r.tome)}) — ${escapeHtml(r.title)}</div>
+          <button onclick="deleteRefItem(${idx})" class="text-red-500 font-bold">&times;</button>
+        `;
+        list.appendChild(div);
+      });
+      document.getElementById("ref-modal").classList.remove("hidden");
+    }
+
+    function addRefItem() {
+      const code = document.getElementById("new-ref-code").value.trim();
+      const tome = document.getElementById("new-ref-tome").value.trim();
+      const title = document.getElementById("new-ref-title").value.trim();
+      if (!code || !title) return;
+      refItems.push({ code, tome, title });
+      safeStorage.set("autocsc_ref_v2", JSON.stringify(refItems));
+      document.getElementById("new-ref-code").value = "";
+      document.getElementById("new-ref-tome").value = "";
+      document.getElementById("new-ref-title").value = "";
+      openRefModal();
+    }
+
+    function deleteRefItem(idx) {
+      refItems.splice(idx, 1);
+      safeStorage.set("autocsc_ref_v2", JSON.stringify(refItems));
+      openRefModal();
+    }
+
+    function copyNeutralText() {
+      const code = document.getElementById("post-code").value.trim();
+      const tome = document.getElementById("post-tome").value.trim();
+      const title = document.getElementById("post-title").value.trim();
+      const desc = document.getElementById("neutral-desc").value.trim();
+      const full = `${code} | ${tome}\n${title}\nRéférentiel : ${CCTB_OFFICIAL_DB.label}\n\n${desc}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(full).then(() => showToast("Prescription copiée dans le presse-papier."));
+      } else {
+        showToast("Copie non supportée sur ce navigateur.", true);
+      }
+    }
+
+    function downloadWithAndroidFallback(filename, mimeType, content) {
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === "function") {
+        window.AndroidBridge.saveFile(filename, mimeType, content);
+        showToast(`Fichier ${filename} envoyé vers Téléchargements.`);
+        return;
+      }
+      const blob = new Blob([content], { type: mimeType });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    function exportWord() {
+      const code = document.getElementById("post-code").value.trim();
+      const tome = document.getElementById("post-tome").value.trim();
+      const title = document.getElementById("post-title").value.trim() || "Prescription_CCTB";
+      const desc = document.getElementById("neutral-desc").value.replace(/\n/g, "<br>");
+      let specsHtml = "";
+      if (currentSpecs.length > 0) {
+        specsHtml = `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;width:100%;margin-top:12px;"><thead><tr><th>Paramètre</th><th>Valeur / Exigence</th></tr></thead><tbody>`;
+        currentSpecs.forEach(s => {
+          specsHtml += `<tr><td>${escapeHtml(s.param)}</td><td>${escapeHtml(s.value)}</td></tr>`;
+        });
+        specsHtml += `</tbody></table>`;
+      }
+      const html = `<html><head><meta charset="utf-8"></head><body><h1>${escapeHtml(code)} — ${escapeHtml(title)}</h1><p><strong>${escapeHtml(tome)} | ${CCTB_OFFICIAL_DB.label}</strong></p><p>${desc}</p>${specsHtml}</body></html>`;
+      const filename = `${title.slice(0, 30).replace(/[^a-zA-Z0-9_-]+/g, "_")}.doc`;
+      downloadWithAndroidFallback(filename, "application/msword", html);
+    }
+
+    function exportCsv() {
+      let csv = "\uFEFFParamètre;Valeur\n";
+      currentSpecs.forEach(s => {
+        const p = String(s.param || "").replace(/"/g, '""');
+        const v = String(s.value || "").replace(/"/g, '""');
+        csv += `"${p}";"${v}"\n`;
+      });
+      downloadWithAndroidFallback("metre_cctb.csv", "text/csv;charset=utf-8;", csv);
+    }
+
+    function printPdf() {
+      const code = document.getElementById("post-code").value.trim();
+      const tome = document.getElementById("post-tome").value.trim();
+      const title = document.getElementById("post-title").value.trim();
+      const desc = document.getElementById("neutral-desc").value.replace(/\n/g, "<br>");
+      document.getElementById("print-area").innerHTML = `
+        <h1 style="font-size:18px;font-weight:bold;">${escapeHtml(code)} — ${escapeHtml(title)}</h1>
+        <p style="font-size:12px;color:#555;">${escapeHtml(tome)} | ${CCTB_OFFICIAL_DB.label}</p>
+        <hr style="margin:12px 0;" />
+        <div style="font-size:13px;line-height:1.5;">${desc}</div>
+      `;
+      if (window.AndroidBridge && typeof window.AndroidBridge.printPage === "function") {
+        window.AndroidBridge.printPage(title || "Prescription_CCTB");
+      } else {
+        window.print();
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
